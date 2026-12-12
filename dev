@@ -1,0 +1,50 @@
+#!/bin/bash
+# Single entry point. Tools stay inside the checkout and opm's user cache.
+set -euo pipefail
+cd "$(dirname "$0")"
+mkdir -p .tools build
+opm=.tools/opm
+if [[ ! -x "$opm" ]]; then
+  if [[ "$(uname -sm)" != "Darwin arm64" ]]; then
+    echo "This launcher requires macOS on Apple silicon." >&2
+    exit 1
+  fi
+  tmp=$(mktemp .tools/download.XXXXXX)
+  trap 'rm -f "$tmp"' EXIT
+  curl -fsSL --retry 2 https://github.com/zeronsh/opm/releases/download/v0.3.0/opm-macos-arm64 -o "$tmp"
+  echo "284f59abccb58884baf7a2a7fb73b6cd73805e5e38c93b98ffac5e473ad78290  $tmp" | shasum -a 256 -c -
+  chmod +x "$tmp"
+  mv "$tmp" "$opm"
+  trap - EXIT
+fi
+"$opm" sync --locked
+library=.opm/foreign/zgx/macos-arm64
+
+build_dev() {
+  local name=${1:-zeron-ds}
+  if ! cmp -s "$library/shared/libzgx_c.dylib" build/libzgx_c.dylib; then
+    install -m 755 -p "$library/shared/libzgx_c.dylib" build/libzgx_c.new
+    mv build/libzgx_c.new build/libzgx_c.dylib
+  fi
+  "$opm" build src -define:ZGX_SHARED=true "-out:build/$name"
+}
+
+case "${1:-run}" in
+  run) build_dev; if [[ $# -gt 0 ]]; then shift; fi; exec ./build/zeron-ds "$@" ;;
+  build) build_dev ;;
+  watch) shift; exec python3 scripts/watch.py "$@" ;;
+  check) "$opm" check src ;;
+  test) "$opm" test src -out:build/test-system ;;
+  app)
+    bundle="build/Zeron Design System.app"
+    target="$bundle/Contents"
+    mkdir -p "$target/MacOS" "$target/Resources"
+    "$opm" build src -o:speed "-out:$target/MacOS/ZeronDesignSystem"
+    install -m 644 assets/Info.plist "$target/"
+    install -m 644 assets/zeron/Zeron.icns assets/zeron/NOTICES.md assets/zeron/Geist-OFL.txt "$library/LICENSE" "$library/THIRD-PARTY.md" "$target/Resources/"
+    install -m 644 assets/zeron/LICENSE "$target/Resources/LICENSE-Zeron"
+    codesign --force --sign - "$bundle"
+    codesign --verify --strict "$bundle"
+    ;;
+  *) echo 'Usage: ./dev [run|watch|build|check|test|app]' >&2; exit 2 ;;
+esac

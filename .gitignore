@@ -1,0 +1,8 @@
+.tools/
+.opm/
+build/
+target/
+.local/
+.DS_Store
+*.dSYM/
+*.log
