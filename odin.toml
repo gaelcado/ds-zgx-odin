@@ -1,6 +1,6 @@
 [package]
 name = "zeron-design-system"
-module = "github.com/gaelcado/v4-design-system"
+module = "github.com/gaelcado/ds-zgx-odin"
 
 [dependencies]
 zgx = { git = "https://github.com/zeronsh/zgx", subdir = "bindings/odin/zgx", version = "v0.3.0-rc.1" }
